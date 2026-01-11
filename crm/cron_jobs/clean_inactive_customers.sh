@@ -1,26 +1,22 @@
 #!/bin/bash
-set -e
 
-LOG_FILE="/tmp/customer_cleanup_log.txt"
+# Path to your Django project
+PROJECT_DIR="/mnt/d/ALX/ALxBank-endProdev/alx-backend-graphql_crm"
 
-DELETED_COUNT=$(
-django-admin shell --settings=crm.settings -c "
-from datetime import timedelta
+# Go to project directory
+cd "$PROJECT_DIR" || exit 1
+
+# Run Django shell command to delete inactive customers (no orders in the past year)
+DELETED_COUNT=$(python3 manage.py shell -c "
 from django.utils import timezone
-from django.db.models import Count
-from crm.models import Customer
+from datetime import timedelta
+from crm.models import Customer, Order
 
-cutoff = timezone.now() - timedelta(days=365)
+one_year_ago = timezone.now() - timedelta(days=365)
+inactive_customers = Customer.objects.exclude(order__created_at__gte=one_year_ago)
+deleted_count, _ = inactive_customers.delete()
+print(deleted_count)
+")
 
-qs = (
-    Customer.objects
-    .annotate(order_count=Count('orders'))
-    .filter(order_count=0, created_at__lt=cutoff)
-)
-
-deleted, _ = qs.delete()
-print(deleted)
-"
-)
-
-echo \"$(date '+%Y-%m-%d %H:%M:%S') - Deleted customers: ${DELETED_COUNT}\" >> \"$LOG_FILE\"
+# Log the deletion with timestamp
+echo \"\$(date '+%Y-%m-%d %H:%M:%S') - Deleted $DELETED_COUNT inactive customers\" >> /tmp/customer_cleanup_log.txt
